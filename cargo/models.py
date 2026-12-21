@@ -69,6 +69,32 @@ class Client(models.Model):
         return None
 
 
+class BotUser(models.Model):
+    """
+    Telegram user from the bot's own database (bot/users.db, table "users").
+    Unmanaged: the bot creates and owns the table, Django only reads/edits rows (see core/db_routers.py).
+    """
+
+    class Meta:
+        managed = False
+        db_table = 'users'
+        verbose_name = 'Пользователь бота'
+        verbose_name_plural = 'Пользователи бота'
+        ordering = ['-id']
+
+    id = models.AutoField(primary_key=True)
+    user_id = models.BigIntegerField(unique=True, verbose_name='Telegram ID')
+    name = models.TextField(null=True, blank=True, verbose_name='имя')
+    phone = models.TextField(null=True, blank=True, verbose_name='телефон')
+    code = models.TextField(null=True, blank=True, verbose_name='код')
+    # stored by the bot as text "YYYY-MM-DD HH:MM:SS" in local time
+    registration_date = models.TextField(null=True, blank=True, verbose_name='дата регистрации')
+    is_logged_out = models.BooleanField(default=False, verbose_name='вышел из аккаунта')
+
+    def __str__(self):
+        return f'{self.code} - {self.name} ({self.user_id})'
+
+
 class PhoneOTP(models.Model):
     """One-time code sent to WhatsApp to log in to the Telegram bot. Only a hash of the code is stored."""
 

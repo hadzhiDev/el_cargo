@@ -87,8 +87,18 @@ DATABASES = {
         # The Telegram bot writes to the same file from another process;
         # wait up to 20 s for a lock instead of the default 5 s before "database is locked"
         'OPTIONS': {'timeout': 20},
-    }
+    },
+    # The Telegram bot's own SQLite file. It stays a separate database: only the admin section
+    # "Пользователи бота" (cargo.BotUser) reads/writes it, and migrations never run on it
+    # (see core/db_routers.py). The table itself is created by the bot.
+    'bot': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'bot' / 'users.db',
+        'OPTIONS': {'timeout': 20},
+    },
 }
+
+DATABASE_ROUTERS = ['core.db_routers.BotDatabaseRouter']
 
 
 # Password validation

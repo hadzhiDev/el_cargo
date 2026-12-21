@@ -42,7 +42,7 @@ ADMIN_BOT_CHAT_ID = config("ADMIN_BOT_CHAT_ID")
 LOG_LEVEL = config("BOT_LOG_LEVEL", default="INFO").upper()
 # Минимальный код клиента: первый код = CLIENT_START_CODE + 1. Если в Django или users.db уже есть
 # коды больше, нумерация продолжается после самого большого.
-START_CODE = config("CLIENT_START_CODE", default=2900, cast=int)
+START_CODE = config("CLIENT_START_CODE", default=3520, cast=int)
 
 
 # ---------- Логирование: терминал (journald на сервере) + файл logs/bot.log ----------
@@ -82,7 +82,8 @@ bot = telebot.TeleBot(API_TOKEN)
 admin_bot = telebot.TeleBot(ADMIN_BOT_API_TOKEN)
 
 
-conn = sqlite3.connect(BASE_DIR / 'users.db', check_same_thread=False)
+# Этот же файл редактируется из админки Django ("Пользователи бота"), поэтому ждём блокировку до 20 сек
+conn = sqlite3.connect(BASE_DIR / 'users.db', check_same_thread=False, timeout=20)
 cursor = conn.cursor()
 cursor.execute('''
 CREATE TABLE IF NOT EXISTS users (
@@ -94,7 +95,7 @@ CREATE TABLE IF NOT EXISTS users (
     registration_date TEXT
 )
 ''')
-# Мягкий выход: строка остаётся (коды считаются по количеству строк), пользователь помечается вышедшим
+# Мягкий выход: строка остаётся, пользователь помечается вышедшим
 if 'is_logged_out' not in [row[1] for row in cursor.execute('PRAGMA table_info(users)')]:
     cursor.execute('ALTER TABLE users ADD COLUMN is_logged_out INTEGER NOT NULL DEFAULT 0')
 conn.commit()

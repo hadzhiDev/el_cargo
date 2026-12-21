@@ -1,7 +1,9 @@
 from django.contrib import admin
 from django.contrib import messages
+from django.urls import reverse
+from django.utils.html import format_html
 
-from cargo.models import Load, Client, ClientBatchImport
+from cargo.models import Load, Client, ClientBatchImport, BotUser
 from cargo.filters import DateFilter
 from cargo.whatsapp import send_load_to_client
 
@@ -77,7 +79,44 @@ class ClientAdmin(admin.ModelAdmin):
 @admin.register(ClientBatchImport)
 class ClientBatchImportAdmin(admin.ModelAdmin):
     list_display = ("id",)
-    
+
     def save_model(self, request, obj, form, change):
         obj.save()  # Calls the overridden `save()` method in the model
         self.message_user(request, "✅ Клиенты успешно загружены!")
+
+
+@admin.register(BotUser)
+class BotUserAdmin(admin.ModelAdmin):
+    """Users from the Telegram bot's own database (bot/users.db)."""
+
+    list_display = ('code', 'name', 'phone', 'user_id', 'registration_date', 'is_logged_out', 'django_client')
+    list_display_links = ('code', 'name')
+    list_filter = ('is_logged_out',)
+    search_fields = ('code', 'name', 'phone', 'user_id')
+    list_per_page = 50
+    fields = ('user_id', 'name', 'phone', 'code', 'registration_date', 'is_logged_out', 'django_client')
+    readonly_fields = ('user_id', 'registration_date', 'django_client')
+    actions = ['log_out_users', 'log_in_users']
+
+    def has_add_permission(self, request):
+        # rows are created by the bot when someone registers or logs in
+        return False
+
+    @admin.display(description='клиент в Django')
+    def django_client(self, obj):
+        client = Client.objects.filter(code=obj.code).first() if obj.code else None
+        if client is None:
+            return format_html('<span style="color:#ba2121">⚠ не найден по коду</span>')
+        url = reverse('admin:cargo_client_change', args=[client.pk])
+        note = '' if str(client.wa_number) == obj.phone else ' (другой номер!)'
+        return format_html('<a href="{}">{} - {}</a>{}', url, client.code, client.wa_number, note)
+
+    @admin.action(description="🚪 Выйти из аккаунта (пользователь войдёт снова через код из WhatsApp)")
+    def log_out_users(self, request, queryset):
+        updated = queryset.update(is_logged_out=True)
+        self.message_user(request, f"Вышли из аккаунта: {updated}", messages.SUCCESS)
+
+    @admin.action(description="🔑 Вернуть вход в аккаунт")
+    def log_in_users(self, request, queryset):
+        updated = queryset.update(is_logged_out=False)
+        self.message_user(request, f"Вход возвращён: {updated}", messages.SUCCESS)
