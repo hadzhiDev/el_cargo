@@ -176,3 +176,9 @@ media/
 
 staticfiles
 staticfiles/
+
+.DS_Store
+*.db
+
+# Bot logs
+bot/logs/

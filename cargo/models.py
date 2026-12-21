@@ -67,3 +67,21 @@ class Client(models.Model):
             phone_str = str(self.wa_number).replace('+', '').replace(' ', '')
             return f"{phone_str}@c.us"
         return None
+
+
+class PhoneOTP(models.Model):
+    """One-time code sent to WhatsApp to log in to the Telegram bot. Only a hash of the code is stored."""
+
+    class Meta:
+        verbose_name = 'OTP-код'
+        verbose_name_plural = 'OTP-коды'
+        ordering = ['-created_at']
+
+    wa_number = models.CharField(max_length=32, db_index=True, verbose_name='номер WhatsApp')
+    code_hash = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='создан')
+    attempts = models.PositiveSmallIntegerField(default=0, verbose_name='попыток')
+    is_used = models.BooleanField(default=False, verbose_name='использован')
+
+    def __str__(self):
+        return f'{self.wa_number} - {self.created_at:%Y-%m-%d %H:%M}'

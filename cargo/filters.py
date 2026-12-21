@@ -1,5 +1,5 @@
 from django.contrib.admin import SimpleListFilter
-from django.utils.timezone import now
+from django.utils.timezone import localdate
 from datetime import datetime, timedelta
 
 class DateFilter(SimpleListFilter):
@@ -16,12 +16,14 @@ class DateFilter(SimpleListFilter):
 
     def queryset(self, request, queryset):
         value = self.value()
+        # localdate() uses TIME_ZONE (Bishkek); now().date() would be the UTC date
+        today = localdate()
         if value == 'today':
-            return queryset.filter(date=now().date())
+            return queryset.filter(date=today)
         elif value == 'past_week':
-            return queryset.filter(date__gte=now().date() - timedelta(days=7))
+            return queryset.filter(date__gte=today - timedelta(days=7))
         elif value == 'this_month':
-            return queryset.filter(date__month=now().month)
+            return queryset.filter(date__year=today.year, date__month=today.month)
         elif value:  # User-selected date
             try:
                 selected_date = datetime.strptime(value, "%Y-%m-%d").date()

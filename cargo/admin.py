@@ -1,16 +1,9 @@
 from django.contrib import admin
 from django.contrib import messages
-from django.contrib.admin.filters import DateFieldListFilter
-from django.conf import settings
-
-from whatsapp_api_client_python import API
 
 from cargo.models import Load, Client, ClientBatchImport
 from cargo.filters import DateFilter
-
-greenAPI = API.GreenAPI(
-    settings.GREEN_API_ID, settings.GREEN_API_TOKEN
-)
+from cargo.whatsapp import send_load_to_client
 
 @admin.register(Load)
 class LoadAdmin(admin.ModelAdmin):
@@ -61,28 +54,11 @@ class LoadAdmin(admin.ModelAdmin):
         successful_count = 0
         failed_count = 0
 
-        for load in queryset:
-            if load.client and load.client.whatsapp_chat_id:
-                client = load.client
-                chat_id = client.whatsapp_chat_id
-
-                message = f"""👋 Ассалоому Алейкум, урматтуу кардар. Код {client.code}, {load.date} — Складка жүгүңүз келип түштү! \n
-🔢 Трек номер: \n {load.code} \n
-💰 Төлөм суммасы: {load.price} сом \n        
-📍 Дарек: Карасуйская 13а. Ошский район, Мээрим ресторандын жанында.
-🕒 Иштөө убактысы: 11:00 — 18:00
-📅 Жумуш күндөрү: Дүйшөмбүдөн ишембиге чейин \n 
-🤝 Урматтоо менен, EL CARGO 
-📞 Тел: 0772901547"""
-
-                response = greenAPI.sending.sendMessage(chat_id, message)
-                # 📅 Дата прибытия: {load.date}\n⚖️ Масса: {load.kilo} кг\n От вас: {load.price} 
-                if response.code == 200:
-                    load.sent_to_client = True
-                    load.save()
-                    successful_count += 1
-                else:
-                    failed_count += 1
+        for load in queryset.select_related('client'):
+            if send_load_to_client(load):
+                successful_count += 1
+            else:
+                failed_count += 1
 
         self.message_user(
             request,

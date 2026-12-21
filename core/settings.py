@@ -12,7 +12,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 from decouple import config
 from pathlib import Path
-import json, os
+import json
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -25,7 +25,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = config("SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = json.loads(config("DEBUG"))
+DEBUG = config("DEBUG", default=False, cast=bool)
 
 ALLOWED_HOSTS = json.loads(config("ALLOWED_HOSTS"))
 
@@ -84,6 +84,9 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': BASE_DIR / 'db.sqlite3',
+        # The Telegram bot writes to the same file from another process;
+        # wait up to 20 s for a lock instead of the default 5 s before "database is locked"
+        'OPTIONS': {'timeout': 20},
     }
 }
 
@@ -173,5 +176,16 @@ CORS_ALLOW_METHODS = [
 
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
-GREEN_API_ID=config("GREEN_API_ID")
-GREEN_API_TOKEN=config("GREEN_API_TOKEN")
+GREEN_API_ID = config("GREEN_API_ID")
+GREEN_API_TOKEN = config("GREEN_API_TOKEN")
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'loggers': {
+        'cargo': {'handlers': ['console'], 'level': 'INFO'},
+    },
+}
