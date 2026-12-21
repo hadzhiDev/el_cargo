@@ -26,7 +26,10 @@ django.setup()
 
 from django.conf import settings
 from django.db import DatabaseError, close_old_connections
+from django.db.models import IntegerField, Max
+from django.db.models.functions import Cast
 from phonenumber_field.phonenumber import to_python as parse_phone
+from cargo.models import Client
 from cargo.otp import OTPError, send_otp, verify_otp
 from cargo.serializers import ClientSerializer
 
@@ -37,6 +40,9 @@ API_TOKEN = config("API_TOKEN")
 ADMIN_BOT_API_TOKEN = config("ADMIN_BOT_API_TOKEN")
 ADMIN_BOT_CHAT_ID = config("ADMIN_BOT_CHAT_ID")
 LOG_LEVEL = config("BOT_LOG_LEVEL", default="INFO").upper()
+# Минимальный код клиента: первый код = CLIENT_START_CODE + 1. Если в Django или users.db уже есть
+# коды больше, нумерация продолжается после самого большого.
+START_CODE = config("CLIENT_START_CODE", default=2900, cast=int)
 
 
 # ---------- Логирование: терминал (journald на сервере) + файл logs/bot.log ----------
@@ -161,15 +167,31 @@ def create_client(user_id, client_data, chat_id):
         return 'phone_error', str(errors["wa_number"][0])
 
     if errors.get("code"):
-        error_message = "Не удалось выдать код клиента. Мы уже разбираемся, попробуйте позже."
-        notify_admin_error(f"Конфликт кода клиента при регистрации user={user_id}: {errors['code'][0]} "
-                           f"(код {client_data.get('code')})")
-    else:
-        error_message = "Ошибка регистрации."
-        notify_admin_error(f"Неожиданная ошибка валидации при регистрации user={user_id}: {dict(errors)}")
+        # код успели занять — вызывающий код возьмёт следующий
+        return 'code_taken', str(errors["code"][0])
 
-    safe_send(chat_id, f"❌ {error_message}")
+    notify_admin_error(f"Неожиданная ошибка валидации при регистрации user={user_id}: {dict(errors)}")
+    safe_send(chat_id, "❌ Ошибка регистрации.")
     return 'error', None
+
+
+CODE_ATTEMPTS = 5
+
+
+def next_client_code():
+    """
+    Следующий код клиента: на 1 больше максимального числового кода в Django и в users.db,
+    но не меньше START_CODE + 1 (CLIENT_START_CODE в .env).
+    (Раньше код считался как START_CODE + число строк в users.db и совпадал с уже существующими
+    клиентами, которых добавили в админке.)
+    """
+    close_old_connections()
+    django_max = (Client.objects.filter(code__regex=r'^[0-9]+$')
+                  .annotate(code_int=Cast('code', IntegerField()))
+                  .aggregate(m=Max('code_int'))['m']) or 0
+    cursor.execute("SELECT MAX(CAST(code AS INTEGER)) FROM users WHERE code != '' AND code NOT GLOB '*[^0-9]*'")
+    bot_max = cursor.fetchone()[0] or 0
+    return str(max(START_CODE, django_max, bot_max) + 1)
 
 
 def normalize_phone(phone):
@@ -366,22 +388,28 @@ def complete_registration(message):
             send_main_menu(message)
             return
 
-        cursor.execute('SELECT COUNT(*) FROM users')
-        user_count = cursor.fetchone()[0]
-        START_CODE = 2900
-        user_code = f"{START_CODE + user_count + 1}"
         registration_date = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        logger.info("%s: сгенерирован код %s", user_tag(message), user_code)
-
-        user_data[user_id]['code'] = user_code
         user_data[user_id]['registration_date'] = registration_date
 
-        status, phone_error = create_client(user_id, {"name": name, "code": user_code, "wa_number": phone}, user_id)
+        # если код успели занять параллельно (другая регистрация, админка) — берём следующий
+        for _ in range(CODE_ATTEMPTS):
+            user_code = next_client_code()
+            user_data[user_id]['code'] = user_code
+            logger.info("%s: сгенерирован код %s", user_tag(message), user_code)
+            status, phone_error = create_client(user_id, {"name": name, "code": user_code, "wa_number": phone}, user_id)
+            if status != 'code_taken':
+                break
+            logger.warning("%s: код %s уже занят (%s), пробуем следующий", user_tag(message), user_code, phone_error)
+        else:
+            notify_admin_error(f"Не удалось выдать свободный код клиента за {CODE_ATTEMPTS} попыток, "
+                               f"user={user_id}, последний код {user_code}")
+            safe_send(user_id, "❌ Не удалось выдать код клиента. Мы уже разбираемся, попробуйте позже.")
+            return
 
         if status == 'phone_error':
             # Скорее всего номер уже зарегистрирован — предлагаем войти по коду из WhatsApp.
             # Если клиента с таким номером нет, значит ошибка в самом номере — показываем её.
-            logger.info("%s: API отклонил номер (%s), пробуем вход по OTP", user_tag(message), phone_error)
+            logger.info("%s: Django отклонил номер (%s), пробуем вход по OTP", user_tag(message), phone_error)
             user_data.pop(user_id, None)
             if not start_login(message, phone, intro="ℹ️ Пользователь с таким номером уже зарегистрирован."):
                 safe_send(user_id, f"❌ {phone_error}")

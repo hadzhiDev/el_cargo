@@ -23,7 +23,10 @@ Found during the code review on 2026-12-21. Ordered roughly by priority.
 - If `users.db` is lost or a row is deleted, codes repeat. Django rejects the duplicate `code`, and that user
   gets the same code on every retry, so they can never register.
 - The bot's `users.db` and Django's `Client` table can drift apart.
-- [ ] Let Django generate the code (the bot can now call a model method directly, inside a transaction).
+- [x] 2026-12-21: hit in production (code 3516 already existed, every registration failed). The bot now uses
+      `max(numeric codes in Django, numeric codes in users.db, 2900) + 1` and retries up to 5 times on a
+      collision (`next_client_code` in `bot/appp.py`).
+- [ ] Move code generation into Django (model method / DB sequence) so the admin and the bot share one rule.
 - [ ] Keep `users.db` separate, but treat Django's `Client` as the source of truth for name/phone/code.
 
 ## 4. Old secrets in git history
