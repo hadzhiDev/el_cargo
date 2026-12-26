@@ -106,7 +106,7 @@ GENERIC_ERROR_TEXT = "❌ Произошла ошибка. Попробуйте 
 PHONE_EXAMPLE = "+996559708005"
 PHONE_RE = re.compile(r'^\+\d{10,15}$')
 RESEND_OTP_TEXT = 'Отправить код ещё раз'
-CHANNEL_URL = "https://t.me/elcargotestbot"
+CHANNEL_URL = "https://t.me/+A7gp4PF_FDUzODky"
 # Адрес склада в Китае — отправляется после регистрации и после входа
 ADDRESS_MESSAGE = (
     "杨小姐-(ваш код)\n"
